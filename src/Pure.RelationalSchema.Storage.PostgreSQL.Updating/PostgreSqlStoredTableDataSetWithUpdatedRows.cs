@@ -1,10 +1,7 @@
 using System.Collections;
 using System.Data;
 using System.Linq.Expressions;
-using Pure.Primitives.Abstractions.Bool;
 using Pure.Primitives.Abstractions.String;
-using Pure.Primitives.Bool;
-using Pure.Primitives.String.Operations;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.Abstractions.Table;
 using Pure.RelationalSchema.Storage.Abstractions;
@@ -15,7 +12,7 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpdatedRows : IStoredTabl
 {
     private readonly IStoredTableDataSet _dataSet;
 
-    private readonly Lazy<IBool> _rowsUpdated;
+    private readonly OnceExecutedStatements _rowsUpdated;
 
     public PostgreSqlStoredTableDataSetWithUpdatedRows(
         IStoredTableDataSet dataSet,
@@ -30,54 +27,41 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpdatedRows : IStoredTabl
     )
     {
         _dataSet = dataSet;
-        _rowsUpdated = new Lazy<IBool>(() =>
-        {
-            IEnumerable<IString> statements =
-            [
-                .. updates
-                    .Where(update => update.Any())
-                    .Select(update => new UpdateStatement(
-                        dataSet.TableSchema,
-                        schemaName,
-                        update
-                    )),
-            ];
-
-            if (!statements.Any())
-            {
-                return new True();
-            }
-
-            using IDbCommand command = connection.CreateCommand();
-            command.CommandText = new WhitespaceJoinedString(statements).TextValue;
-            _ = command.ExecuteNonQuery();
-            return new True();
-        });
+        _rowsUpdated = new OnceExecutedStatements(
+            connection,
+            updates
+                .Where(update => update.Any())
+                .Select(update => new UpdateStatement(
+                    dataSet.TableSchema,
+                    schemaName,
+                    update
+                ))
+        );
     }
 
     public ITable TableSchema =>
-        _rowsUpdated.Value.BoolValue
+        _rowsUpdated.Executed().BoolValue
             ? _dataSet.TableSchema
             : throw new ArgumentException("Value was not updated.");
 
     public Type ElementType =>
-        _rowsUpdated.Value.BoolValue
+        _rowsUpdated.Executed().BoolValue
             ? _dataSet.ElementType
             : throw new ArgumentException("Value was not updated.");
 
     public Expression Expression =>
-        _rowsUpdated.Value.BoolValue
+        _rowsUpdated.Executed().BoolValue
             ? _dataSet.Expression
             : throw new ArgumentException("Value was not updated.");
 
     public IQueryProvider Provider =>
-        _rowsUpdated.Value.BoolValue
+        _rowsUpdated.Executed().BoolValue
             ? _dataSet.Provider
             : throw new ArgumentException("Value was not updated.");
 
     public IEnumerator<IRow> GetEnumerator()
     {
-        return _rowsUpdated.Value.BoolValue
+        return _rowsUpdated.Executed().BoolValue
             ? _dataSet.GetEnumerator()
             : throw new ArgumentException("Value was not updated.");
     }
@@ -87,12 +71,18 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpdatedRows : IStoredTabl
         return GetEnumerator();
     }
 
-    public IAsyncEnumerator<IRow> GetAsyncEnumerator(
+    public async IAsyncEnumerator<IRow> GetAsyncEnumerator(
         CancellationToken cancellationToken = default
     )
     {
-        return _rowsUpdated.Value.BoolValue
-            ? _dataSet.GetAsyncEnumerator(cancellationToken)
+        IAsyncEnumerable<IRow> rows = (
+            await _rowsUpdated.ExecutedAsync(cancellationToken)
+        ).BoolValue
+            ? _dataSet
             : throw new ArgumentException("Value was not updated.");
+        await foreach (IRow row in rows.WithCancellation(cancellationToken))
+        {
+            yield return row;
+        }
     }
 }
