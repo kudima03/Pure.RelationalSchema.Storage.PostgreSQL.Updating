@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-preview.0.2.1] - 2026-12-10
+
+### Changed
+
+- Asynchronous enumeration of an updated table (`await foreach`, `ToArrayAsync`, ...) now runs the `UPDATE` asynchronously on the first `MoveNextAsync`, with `DbCommand.ExecuteNonQueryAsync` and the enumeration's `CancellationToken` when the connection is a `DbConnection` (as `NpgsqlConnection` is); other connections and every other member still run it synchronously.
+
+### Fixed
+
+- A table's command that fails or is cancelled is no longer remembered as failed: the next access runs it again instead of rethrowing the first exception. A command that succeeded still runs only once, whichever member of the table dataset reads it first.
+
 ## [0.1.0-preview.0.2.0] - 2026-11-11
 
 ### Added
@@ -23,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Row updating: `PostgreSqlStoredSchemaDataSetWithUpdatedRows` wraps an `IPostgreSqlStoredSchemaDataSet` and lazily applies updates grouped by table. Each update is a grouping whose key is the cells identifying the stored rows and whose elements are the cells to set; it becomes one `UPDATE … SET … WHERE …` statement (no `WHERE` for an empty key, so it updates every row), and a table's statements run in the supplied order as one command. Updates with nothing to set are skipped, and embedded single quotes in values are escaped.
 
-[Unreleased]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.0.2.0...HEAD
+[Unreleased]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.0.2.1...HEAD
+[0.1.0-preview.0.2.1]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.0.2.0...0.1.0-preview.0.2.1
 [0.1.0-preview.0.2.0]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.0.1.0...0.1.0-preview.0.2.0
 [0.1.0-preview.0.1.0]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/releases/tag/0.1.0-preview.0.1.0
