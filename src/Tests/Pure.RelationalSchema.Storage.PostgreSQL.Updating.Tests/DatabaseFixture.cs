@@ -132,6 +132,16 @@ public sealed record DatabaseFixture : IDisposable
         return rows;
     }
 
+    public IDbConnection Locking(ITable table)
+    {
+        NpgsqlConnection connection = new(_postgres.GetConnectionString());
+        connection.Open();
+        using IDbCommand command = connection.CreateCommand();
+        command.CommandText = $"BEGIN; SELECT * FROM {QualifiedName(table)} FOR UPDATE;";
+        _ = command.ExecuteNonQuery();
+        return connection;
+    }
+
     public void Dispose()
     {
         Connection.Dispose();
