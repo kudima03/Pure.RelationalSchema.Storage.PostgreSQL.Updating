@@ -44,7 +44,7 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsMembersTests
         _ = Assert.Single(dataSet.Values);
         Assert.True(dataSet.ContainsKey(included));
         Assert.False(dataSet.ContainsKey(excluded));
-        _ = Assert.ThrowsAny<Exception>(() => dataSet[excluded]);
+        _ = Assert.Throws<KeyNotFoundException>(() => dataSet[excluded]);
     }
 
     [Fact]
