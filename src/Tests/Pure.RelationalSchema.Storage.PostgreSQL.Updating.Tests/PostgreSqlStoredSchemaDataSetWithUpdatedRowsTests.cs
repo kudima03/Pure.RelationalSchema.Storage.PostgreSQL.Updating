@@ -431,6 +431,139 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsTests
     }
 
     [Fact]
+    public void AppliesUpdatesOfEveryGroupingOfOneTable()
+    {
+        SeedUsers();
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                Stored(),
+                [
+                    new TableUpdates(
+                        _fixture!.Users,
+                        new Update([Cell(_fixture.Id, "1")], [Cell(_fixture.Name, "Ann")])
+                    ),
+                    new TableUpdates(
+                        _fixture.Users,
+                        new Update(
+                            [Cell(_fixture.Id, "2")],
+                            [Cell(_fixture.Name, "Rob")]
+                        ),
+                        new Update([Cell(_fixture.Id, "3")], [Cell(_fixture.Age, "31")])
+                    ),
+                ]
+            )
+        );
+
+        Assert.Equal(
+            ["1|Ann|30|true", "2|Rob|40|true", "3|Carol|31|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void UpdateOfLaterGroupingOfOneTableWins()
+    {
+        SeedUsers();
+        _fixture!.Seed(_fixture.Orders, ["1", "first"]);
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                Stored(),
+                [
+                    new TableUpdates(
+                        _fixture.Users,
+                        new Update(
+                            [Cell(_fixture.Id, "1")],
+                            [Cell(_fixture.Name, "First")]
+                        )
+                    ),
+                    new TableUpdates(
+                        _fixture.Orders,
+                        new Update([], [Cell(_fixture.Note, "Between")])
+                    ),
+                    new TableUpdates(
+                        _fixture.Users,
+                        new Update(
+                            [Cell(_fixture.Id, "1")],
+                            [Cell(_fixture.Name, "Second")]
+                        )
+                    ),
+                ]
+            )
+        );
+
+        Assert.Equal(
+            ["1|Second|30|true", "2|Bob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+        Assert.Equal(["1|Between"], _fixture.Stored(_fixture.Orders));
+    }
+
+    [Fact]
+    public void LaterGroupingOfOneTableSeesEffectOfEarlierOne()
+    {
+        SeedUsers();
+
+        Touch(
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                Stored(),
+                [
+                    new TableUpdates(
+                        _fixture!.Users,
+                        new Update([Cell(_fixture.Id, "1")], [Cell(_fixture.Id, "5")])
+                    ),
+                    new TableUpdates(
+                        _fixture.Users,
+                        new Update(
+                            [Cell(_fixture.Id, "5")],
+                            [Cell(_fixture.Name, "Moved")]
+                        )
+                    ),
+                ]
+            )
+        );
+
+        Assert.Equal(
+            ["2|Bob|40|true", "3|Carol|30|false", "5|Moved|30|true"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void FailureInLaterGroupingRollsBackEveryGroupingOfOneTable()
+    {
+        SeedUsers();
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                Stored(),
+                [
+                    new TableUpdates(
+                        _fixture!.Users,
+                        new Update(
+                            [Cell(_fixture.Id, "1")],
+                            [Cell(_fixture.Name, "Changed")]
+                        )
+                    ),
+                    new TableUpdates(
+                        _fixture.Users,
+                        new Update([Cell(_fixture.Id, "2")], [Cell(_fixture.Id, "3")])
+                    ),
+                ]
+            );
+
+        PostgresException exception = Assert.Throws<PostgresException>(() =>
+            Touch(dataSet)
+        );
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, exception.SqlState);
+        Assert.Equal(
+            ["1|Alice|30|true", "2|Bob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
     public void UpdatesNothingInTablesOutsideOfGroupings()
     {
         SeedUsers();

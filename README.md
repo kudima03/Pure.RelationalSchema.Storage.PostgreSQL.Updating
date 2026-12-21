@@ -43,6 +43,8 @@ A table's command runs in one implicit transaction: when any of its statements f
 
 A table's command runs at most once, whichever member of the table dataset reads it first. Asynchronous enumeration (`await foreach`, `ToArrayAsync`, …) runs it on the first `MoveNextAsync` with `DbCommand.ExecuteNonQueryAsync` and the enumeration's `CancellationToken` when the connection is a `DbConnection` (as `NpgsqlConnection` is), and synchronously otherwise; every other member runs it synchronously. A cancelled command fails like any other. A command that fails or is cancelled is not recorded as run, so the next access runs it again; outside a transaction of the caller nothing of it was applied, inside one the failure aborts that transaction.
 
+A table may be supplied in more than one grouping. Its groupings are merged: the result has one entry for the table, at the position of its first grouping, and the updates of all its groupings run in the order given (grouping by grouping, then update by update) as the table's one command. So a later grouping sees the effect of an earlier one, the later of two updates of the same row wins, and a failure in any grouping rolls back the updates of all groupings of that table.
+
 The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows` from the Insertion package and `PostgreSqlStoredSchemaDataSetWithDeletedRows` from the Deletion package.
 
 This package covers updates only. Creating the tables, reading rows, inserting rows and deleting rows are handled by the related packages listed below. The tables must already exist with the hash-based names produced by `Pure.RelationalSchema.Storage.PostgreSQL.Creation`. Schema, table and column identifiers are the first 63 hexadecimal characters of the hashes from `Pure.RelationalSchema.HashCodes`, not the model names. The caller owns the `IDbConnection`: it must be opened before use, and this package never disposes it.
@@ -278,7 +280,6 @@ internal sealed class TableRows : IGrouping<ITable, IRow>
 - **Values are inlined.** Values are written as quoted string literals with embedded single quotes doubled; backslashes are kept as they are (`standard_conforming_strings` is on by default). Values are not sent as parameters, so do not pass untrusted input.
 - **One statement per update.** Each update is its own `UPDATE`; a table's statements travel in one command, so a very large batch produces very large SQL text.
 - **No checks of its own.** A cell whose column is not part of the table, a column set twice and constraint violations are reported by PostgreSQL when the table's command runs, not when the decorator is built.
-- **Supply each table once.** The groupings are keyed by `TableHash`; two groupings for the same table make the lookups (`this[]`, `ContainsKey`, `TryGetValue`, `Count`) throw. Put all updates of a table into one grouping, as with Insertion and Deletion.
 - **Only supplied tables are exposed.** Tables of the wrapped dataset that have no grouping are not exposed by the result.
 
 ## Related packages
