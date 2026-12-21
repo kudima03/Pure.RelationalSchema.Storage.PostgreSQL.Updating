@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0-preview.1.0.0] - 2026-12-21
+
 ### Changed
 
 - **Breaking:** updated Pure package dependencies: `Pure.Primitives` 4.1.0, `Pure.Primitives.Choices` 2.0.0, `Pure.Primitives.String.Operations` 2.0.0, `Pure.Linq.Conditions` 0.1.0-preview.1.0.0, `Pure.Collections.Generic` 0.1.0-preview.4.0.0, `Pure.RelationalSchema.HashCodes` 4.0.0, `Pure.RelationalSchema.Storage.Abstractions` 0.1.0-preview.4.3.0 and `Pure.RelationalSchema.Storage.PostgreSQL.Abstractions` 0.1.0-preview.0.2.1. `Pure.RelationalSchema.HashCodes` 4.0.0 computes different hashes, so the hash-based schema, table and column names change: tables created with the previous names are no longer found (persisted hashes must be recomputed and the objects renamed or recreated; see [Pure.RelationalSchema.Storage.PostgreSQL.Migration#31](https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Migration/issues/31)). Looking up a table that is not among the supplied groupings throws `KeyNotFoundException` instead of `NotSupportedException`.
@@ -43,7 +45,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Row updating: `PostgreSqlStoredSchemaDataSetWithUpdatedRows` wraps an `IPostgreSqlStoredSchemaDataSet` and lazily applies updates grouped by table. Each update is a grouping whose key is the cells identifying the stored rows and whose elements are the cells to set; it becomes one `UPDATE … SET … WHERE …` statement (no `WHERE` for an empty key, so it updates every row), and a table's statements run in the supplied order as one command. Updates with nothing to set are skipped, and embedded single quotes in values are escaped.
 
-[Unreleased]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.0.2.1...HEAD
+[Unreleased]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.1.0.0...HEAD
+[0.1.0-preview.1.0.0]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.0.2.1...0.1.0-preview.1.0.0
 [0.1.0-preview.0.2.1]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.0.2.0...0.1.0-preview.0.2.1
 [0.1.0-preview.0.2.0]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/compare/0.1.0-preview.0.1.0...0.1.0-preview.0.2.0
 [0.1.0-preview.0.1.0]: https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Updating/releases/tag/0.1.0-preview.0.1.0
