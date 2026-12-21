@@ -37,10 +37,28 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRows
                 IStoredTableDataSet
             >(
                 [
-                    .. updates.Select(group => new KeyValuePair<
+                    .. new Lookup<
+                        IGrouping<
+                            ITable,
+                            IGrouping<
+                                IEnumerable<KeyValuePair<IColumn, ICell>>,
+                                KeyValuePair<IColumn, ICell>
+                            >
+                        >,
                         ITable,
-                        IStoredTableDataSet
+                        IGrouping<
+                            ITable,
+                            IGrouping<
+                                IEnumerable<KeyValuePair<IColumn, ICell>>,
+                                KeyValuePair<IColumn, ICell>
+                            >
+                        >
                     >(
+                        updates,
+                        group => group.Key,
+                        group => group,
+                        table => new TableHash(table)
+                    ).Select(group => new KeyValuePair<ITable, IStoredTableDataSet>(
                         group.Key,
                         new PostgreSqlStoredTableDataSetWithUpdatedRows(
                             dataset[group.Key],
@@ -48,7 +66,7 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRows
                             new TrimmedHash(
                                 new HexString(new SchemaHash(dataset.Schema))
                             ),
-                            group
+                            group.SelectMany(updatesOfTable => updatesOfTable)
                         )
                     )),
                 ],

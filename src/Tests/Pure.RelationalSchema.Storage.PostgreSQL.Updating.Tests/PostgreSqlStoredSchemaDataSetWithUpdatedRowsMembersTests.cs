@@ -44,7 +44,7 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsMembersTests
         _ = Assert.Single(dataSet.Values);
         Assert.True(dataSet.ContainsKey(included));
         Assert.False(dataSet.ContainsKey(excluded));
-        _ = Assert.ThrowsAny<Exception>(() => dataSet[excluded]);
+        _ = Assert.Throws<KeyNotFoundException>(() => dataSet[excluded]);
     }
 
     [Fact]
@@ -64,6 +64,59 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsMembersTests
             dataSet.Values.Zip(dataSet.Select(x => x.Value)),
             pair => Assert.Same(pair.First, pair.Second)
         );
+    }
+
+    [Fact]
+    public void TableSuppliedInTwoGroupingsIsExposedOnce()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable table = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                schema,
+                Updates([table, table])
+            );
+
+        int count = dataSet.Count;
+
+        Assert.Equal(1, count);
+        Assert.Equal([table], dataSet.Keys);
+        _ = Assert.Single(dataSet.Values);
+        _ = Assert.Single(dataSet);
+    }
+
+    [Fact]
+    public void TableSuppliedInTwoGroupingsIsFound()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable table = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                schema,
+                Updates([table, table])
+            );
+
+        Assert.True(dataSet.ContainsKey(table));
+        Assert.True(dataSet.TryGetValue(table, out IStoredTableDataSet? value));
+        Assert.Same(dataSet[table], value);
+    }
+
+    [Fact]
+    public void TablesSuppliedInSeveralGroupingsKeepOrderOfFirstGrouping()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable first = schema.Keys.Last();
+        ITable second = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                schema,
+                Updates([first, second, first, second])
+            );
+
+        Assert.Equal([first, second], dataSet.Keys);
     }
 
     [Fact]
