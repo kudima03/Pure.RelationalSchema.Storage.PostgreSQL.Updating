@@ -564,6 +564,171 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsTests
     }
 
     [Fact]
+    public void IndexerRunsNonAdjacentGroupingsOfOneTableInSuppliedOrder()
+    {
+        SeedUsers();
+        _fixture!.Seed(_fixture.Orders, ["1", "first"]);
+
+        _ = new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+            Stored(),
+            [
+                new TableUpdates(
+                    _fixture.Users,
+                    new Update([Cell(_fixture.Id, "1")], [Cell(_fixture.Name, "First")])
+                ),
+                new TableUpdates(
+                    _fixture.Orders,
+                    new Update([], [Cell(_fixture.Note, "Between")])
+                ),
+                new TableUpdates(
+                    _fixture.Users,
+                    new Update([Cell(_fixture.Id, "1")], [Cell(_fixture.Name, "Second")])
+                ),
+            ]
+        )[_fixture.Users].TableSchema;
+
+        Assert.Equal(
+            ["1|Second|30|true", "2|Bob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+        Assert.Equal(["1|first"], _fixture.Stored(_fixture.Orders));
+    }
+
+    [Fact]
+    public void IndexerLetsLaterNonAdjacentGroupingSeeEffectOfEarlierOne()
+    {
+        SeedUsers();
+
+        _ = new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+            Stored(),
+            [
+                new TableUpdates(
+                    _fixture!.Users,
+                    new Update([Cell(_fixture.Id, "1")], [Cell(_fixture.Id, "5")])
+                ),
+                new TableUpdates(
+                    _fixture.Orders,
+                    new Update([], [Cell(_fixture.Note, "Between")])
+                ),
+                new TableUpdates(
+                    _fixture.Users,
+                    new Update([Cell(_fixture.Id, "5")], [Cell(_fixture.Name, "Moved")])
+                ),
+            ]
+        )[_fixture.Users].TableSchema;
+
+        Assert.Equal(
+            ["2|Bob|40|true", "3|Carol|30|false", "5|Moved|30|true"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void EntriesRunOnlyTheirOwnGroupings()
+    {
+        SeedUsers();
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                Stored(),
+                [
+                    new TableUpdates(
+                        _fixture!.Users,
+                        new Update([Cell(_fixture.Id, "1")], [Cell(_fixture.Name, "Ann")])
+                    ),
+                    new TableUpdates(
+                        _fixture.Orders,
+                        new Update([], [Cell(_fixture.Note, "Between")])
+                    ),
+                    new TableUpdates(
+                        _fixture.Users,
+                        new Update([Cell(_fixture.Id, "2")], [Cell(_fixture.Name, "Rob")])
+                    ),
+                ]
+            );
+
+        _ = dataSet.First().Value.TableSchema;
+
+        Assert.Equal(
+            ["1|Ann|30|true", "2|Bob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+
+        _ = dataSet.Last().Value.TableSchema;
+
+        Assert.Equal(
+            ["1|Ann|30|true", "2|Rob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void FailureInLaterNonAdjacentGroupingKeepsEarlierGroupings()
+    {
+        SeedUsers();
+        _fixture!.Seed(_fixture.Orders, ["1", "first"]);
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                Stored(),
+                [
+                    new TableUpdates(
+                        _fixture.Users,
+                        new Update(
+                            [Cell(_fixture.Id, "1")],
+                            [Cell(_fixture.Name, "Changed")]
+                        )
+                    ),
+                    new TableUpdates(
+                        _fixture.Orders,
+                        new Update([], [Cell(_fixture.Note, "Between")])
+                    ),
+                    new TableUpdates(
+                        _fixture.Users,
+                        new Update([Cell(_fixture.Id, "2")], [Cell(_fixture.Id, "3")])
+                    ),
+                ]
+            );
+
+        PostgresException exception = Assert.Throws<PostgresException>(() =>
+            Touch(dataSet)
+        );
+
+        Assert.Equal(PostgresErrorCodes.UniqueViolation, exception.SqlState);
+        Assert.Equal(
+            ["1|Changed|30|true", "2|Bob|40|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+        Assert.Equal(["1|Between"], _fixture.Stored(_fixture.Orders));
+    }
+
+    [Fact]
+    public void EntriesThenIndexerRunEachGroupingOnce()
+    {
+        IPostgreSqlStoredSchemaDataSet dataSet = ShiftingNameBetweenOrders();
+
+        Touch(dataSet);
+        _ = dataSet[_fixture!.Users].TableSchema;
+
+        Assert.Equal(
+            ["1|B|30|true", "2|Bob|41|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
+    public void IndexerThenEntriesRunEachGroupingOnce()
+    {
+        IPostgreSqlStoredSchemaDataSet dataSet = ShiftingNameBetweenOrders();
+
+        _ = dataSet[_fixture!.Users].TableSchema;
+        Touch(dataSet);
+
+        Assert.Equal(
+            ["1|B|30|true", "2|Bob|41|true", "3|Carol|30|false"],
+            _fixture.Stored(_fixture.Users)
+        );
+    }
+
+    [Fact]
     public void UpdatesNothingInTablesOutsideOfGroupings()
     {
         SeedUsers();
@@ -630,6 +795,33 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsTests
         {
             _ = tableDataSet.TableSchema;
         }
+    }
+
+    /// <summary>
+    /// The first grouping moves the name Alice to B when it runs once and on to C when
+    /// it runs twice; the last one sets Bob's age to 41.
+    /// </summary>
+    private IPostgreSqlStoredSchemaDataSet ShiftingNameBetweenOrders()
+    {
+        SeedUsers();
+        return new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+            Stored(),
+            [
+                new TableUpdates(
+                    _fixture!.Users,
+                    new Update([Cell(_fixture.Name, "B")], [Cell(_fixture.Name, "C")]),
+                    new Update([Cell(_fixture.Name, "Alice")], [Cell(_fixture.Name, "B")])
+                ),
+                new TableUpdates(
+                    _fixture.Orders,
+                    new Update([], [Cell(_fixture.Note, "Between")])
+                ),
+                new TableUpdates(
+                    _fixture.Users,
+                    new Update([Cell(_fixture.Id, "2")], [Cell(_fixture.Age, "41")])
+                ),
+            ]
+        );
     }
 
     private static KeyValuePair<IColumn, ICell> Cell(IColumn column, string value)

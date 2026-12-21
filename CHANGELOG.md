@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A table supplied in more than one grouping no longer breaks the result (with `Pure.Collections.Generic` 0.1.0-preview.4.0.0 every member threw `ArgumentException` and no update ran). Its groupings are merged: the table appears once, at the position of its first grouping, and the updates of all its groupings run in the order given as the table's one command, so the later of two updates of the same row wins.
+- A table supplied in more than one grouping no longer breaks the result (with `Pure.Collections.Generic` 0.1.0-preview.4.0.0 every member threw `ArgumentException` and no update ran). The groupings run in the order given. Adjacent groupings of one table are merged into one entry, and their updates run in order as one command. Groupings of one table that are separated by another table stay separate entries with separate commands. So touching the entries in order runs every update in the order given, also when an update relies on an earlier update of another table, such as a foreign key in `[Users, Orders, Users]`. The indexer returns a table dataset that runs all commands of its table in the order given. The later of two updates of the same row wins.
 - Calling `ToString` on a table dataset of the result (`dataSet[table].ToString()`, also through string interpolation or logging), or inspecting one in the debugger, no longer runs the table's `UPDATE`.
 
 ## [0.1.0-preview.0.2.1] - 2026-12-10

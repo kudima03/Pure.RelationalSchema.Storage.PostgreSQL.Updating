@@ -3,6 +3,7 @@ using System.Data;
 using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using Pure.Collections.Generic;
+using Pure.Primitives.Abstractions.String;
 using Pure.Primitives.String.Operations;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.Abstractions.Schema;
@@ -16,6 +17,8 @@ namespace Pure.RelationalSchema.Storage.PostgreSQL.Updating;
 public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRows
     : IPostgreSqlStoredSchemaDataSet
 {
+    private readonly IReadOnlyCollection<KeyValuePair<ITable, IStoredTableDataSet>> _runs;
+
     private readonly IReadOnlyDictionary<ITable, IStoredTableDataSet> _tablesDatasets;
 
     public PostgreSqlStoredSchemaDataSetWithUpdatedRows(
@@ -31,7 +34,64 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRows
         > updates
     )
         : this(
+            dataset,
+            new TrimmedHash(new HexString(new SchemaHash(dataset.Schema))),
+            updates
+        )
+    { }
+
+    private PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+        IPostgreSqlStoredSchemaDataSet dataset,
+        IString schemaName,
+        IEnumerable<
+            IGrouping<
+                ITable,
+                IGrouping<
+                    IEnumerable<KeyValuePair<IColumn, ICell>>,
+                    KeyValuePair<IColumn, ICell>
+                >
+            >
+        > updates
+    )
+        : this(
+            dataset,
+            [
+                .. new MergedAdjacentGroupings<
+                    IGrouping<
+                        IEnumerable<KeyValuePair<IColumn, ICell>>,
+                        KeyValuePair<IColumn, ICell>
+                    >
+                >(updates).Select(run => new KeyValuePair<ITable, OnceExecutedStatements>(
+                    run.Key,
+                    new OnceExecutedStatements(
+                        dataset.Connection,
+                        run.Value.Where(update => update.Any())
+                            .Select(update => new UpdateStatement(
+                                dataset[run.Key].TableSchema,
+                                schemaName,
+                                update
+                            ))
+                    )
+                )),
+            ]
+        )
+    { }
+
+    private PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+        IPostgreSqlStoredSchemaDataSet dataset,
+        IReadOnlyCollection<KeyValuePair<ITable, OnceExecutedStatements>> runs
+    )
+        : this(
             dataset.Schema,
+            [
+                .. runs.Select(run => new KeyValuePair<ITable, IStoredTableDataSet>(
+                    run.Key,
+                    new PostgreSqlStoredTableDataSetWithUpdatedRows(
+                        dataset[run.Key],
+                        [run.Value]
+                    )
+                )),
+            ],
             new OrderedDictionary<
                 KeyValuePair<ITable, IStoredTableDataSet>,
                 ITable,
@@ -39,35 +99,19 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRows
             >(
                 [
                     .. new Lookup<
-                        IGrouping<
-                            ITable,
-                            IGrouping<
-                                IEnumerable<KeyValuePair<IColumn, ICell>>,
-                                KeyValuePair<IColumn, ICell>
-                            >
-                        >,
+                        KeyValuePair<ITable, OnceExecutedStatements>,
                         ITable,
-                        IGrouping<
-                            ITable,
-                            IGrouping<
-                                IEnumerable<KeyValuePair<IColumn, ICell>>,
-                                KeyValuePair<IColumn, ICell>
-                            >
-                        >
+                        OnceExecutedStatements
                     >(
-                        updates,
-                        group => group.Key,
-                        group => group,
+                        runs,
+                        run => run.Key,
+                        run => run.Value,
                         table => new TableHash(table)
-                    ).Select(group => new KeyValuePair<ITable, IStoredTableDataSet>(
-                        group.Key,
+                    ).Select(table => new KeyValuePair<ITable, IStoredTableDataSet>(
+                        table.Key,
                         new PostgreSqlStoredTableDataSetWithUpdatedRows(
-                            dataset[group.Key],
-                            dataset.Connection,
-                            new TrimmedHash(
-                                new HexString(new SchemaHash(dataset.Schema))
-                            ),
-                            group.SelectMany(updatesOfTable => updatesOfTable)
+                            dataset[table.Key],
+                            [.. table]
                         )
                     )),
                 ],
@@ -81,10 +125,12 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRows
 
     private PostgreSqlStoredSchemaDataSetWithUpdatedRows(
         ISchema schema,
+        IReadOnlyCollection<KeyValuePair<ITable, IStoredTableDataSet>> runs,
         IReadOnlyDictionary<ITable, IStoredTableDataSet> tablesDatasets,
         IDbConnection connection
     )
     {
+        _runs = runs;
         _tablesDatasets = tablesDatasets;
         Connection = connection;
         Schema = schema;
@@ -94,17 +140,17 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRows
 
     public IStoredTableDataSet this[ITable key] => _tablesDatasets[key];
 
-    public IEnumerable<ITable> Keys => _tablesDatasets.Keys;
+    public IEnumerable<ITable> Keys => _runs.Select(run => run.Key);
 
-    public IEnumerable<IStoredTableDataSet> Values => _tablesDatasets.Values;
+    public IEnumerable<IStoredTableDataSet> Values => _runs.Select(run => run.Value);
 
     public ISchema Schema { get; }
 
-    public int Count => _tablesDatasets.Count;
+    public int Count => _runs.Count;
 
     public IEnumerator<KeyValuePair<ITable, IStoredTableDataSet>> GetEnumerator()
     {
-        return _tablesDatasets.GetEnumerator();
+        return _runs.GetEnumerator();
     }
 
     IEnumerator IEnumerable.GetEnumerator()

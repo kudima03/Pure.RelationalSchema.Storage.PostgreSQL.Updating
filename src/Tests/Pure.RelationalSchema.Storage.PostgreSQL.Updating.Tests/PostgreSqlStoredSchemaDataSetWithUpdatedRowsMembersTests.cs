@@ -104,7 +104,7 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsMembersTests
     }
 
     [Fact]
-    public void TablesSuppliedInSeveralGroupingsKeepOrderOfFirstGrouping()
+    public void NonAdjacentGroupingsOfOneTableAreExposedInSuppliedOrder()
     {
         IPostgreSqlStoredSchemaDataSet schema = Schema();
         ITable first = schema.Keys.Last();
@@ -116,7 +116,60 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsMembersTests
                 Updates([first, second, first, second])
             );
 
-        Assert.Equal([first, second], dataSet.Keys);
+        Assert.Equal([first, second, first, second], dataSet.Keys);
+        Assert.Equal(4, dataSet.Count);
+        Assert.Equal(4, dataSet.Values.Count());
+        Assert.Equal([first, second, first, second], dataSet.Select(x => x.Key));
+    }
+
+    [Fact]
+    public void AdjacentGroupingsOfOneTableAreExposedOnceBetweenOtherTables()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable first = schema.Keys.Last();
+        ITable second = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                schema,
+                Updates([first, first, second, second, second, first])
+            );
+
+        Assert.Equal([first, second, first], dataSet.Keys);
+        Assert.Equal(3, dataSet.Count);
+    }
+
+    [Fact]
+    public void NonAdjacentGroupingsOfOneTableAreFoundAsOneTableDataSet()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+        ITable first = schema.Keys.Last();
+        ITable second = schema.Keys.First();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+                schema,
+                Updates([first, second, first])
+            );
+
+        Assert.True(dataSet.ContainsKey(first));
+        Assert.True(dataSet.TryGetValue(first, out IStoredTableDataSet? value));
+        Assert.Same(dataSet[first], value);
+        Assert.Same(dataSet[first], dataSet[first]);
+    }
+
+    [Fact]
+    public void NoGroupingsExposeNoTable()
+    {
+        IPostgreSqlStoredSchemaDataSet schema = Schema();
+
+        IPostgreSqlStoredSchemaDataSet dataSet =
+            new PostgreSqlStoredSchemaDataSetWithUpdatedRows(schema, Updates([]));
+
+        Assert.Empty(dataSet);
+        Assert.Empty(dataSet.Keys);
+        Assert.Empty(dataSet.Values);
+        Assert.False(dataSet.ContainsKey(schema.Keys.First()));
     }
 
     [Fact]

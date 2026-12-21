@@ -190,6 +190,32 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsAsyncTests
         Assert.Equal(2, rows.Length);
     }
 
+    [Fact]
+    public async Task AsynchronousEnumerationRunsNonAdjacentGroupingsOfTable()
+    {
+        IStoredTableDataSet users = ShiftingNameAndAgeBetweenOrders(
+            _fixture!.Connection
+        );
+
+        _ = await users.ToArrayAsync();
+        _ = await users.ToArrayAsync();
+
+        Assert.Equal(["1|B|31|true"], _fixture.Stored(_fixture.Users));
+    }
+
+    [Fact]
+    public async Task AsynchronousEnumerationOverNonDbConnectionRunsNonAdjacentGroupings()
+    {
+        IStoredTableDataSet users = ShiftingNameAndAgeBetweenOrders(
+            new NonDbConnection(_fixture!.Connection)
+        );
+
+        _ = await users.ToArrayAsync();
+        _ = await users.ToArrayAsync();
+
+        Assert.Equal(["1|B|31|true"], _fixture.Stored(_fixture.Users));
+    }
+
     public void Dispose()
     {
         _fixture?.Dispose();
@@ -222,6 +248,29 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsAsyncTests
                     _fixture.Users,
                     new Update([Cell(_fixture.Name, "B")], [Cell(_fixture.Name, "C")]),
                     new Update([Cell(_fixture.Name, "A")], [Cell(_fixture.Name, "B")])
+                ),
+            ]
+        )[_fixture.Users];
+    }
+
+    private IStoredTableDataSet ShiftingNameAndAgeBetweenOrders(IDbConnection connection)
+    {
+        _fixture!.Seed(_fixture.Users, ["1", "A", "30", "true"]);
+        return new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+            Stored(connection, 0),
+            [
+                new TableUpdates(
+                    _fixture.Users,
+                    new Update([Cell(_fixture.Name, "B")], [Cell(_fixture.Name, "C")]),
+                    new Update([Cell(_fixture.Name, "A")], [Cell(_fixture.Name, "B")])
+                ),
+                new TableUpdates(
+                    _fixture.Orders,
+                    new Update([], [Cell(_fixture.Note, "Between")])
+                ),
+                new TableUpdates(
+                    _fixture.Users,
+                    new Update([Cell(_fixture.Age, "30")], [Cell(_fixture.Age, "31")])
                 ),
             ]
         )[_fixture.Users];
