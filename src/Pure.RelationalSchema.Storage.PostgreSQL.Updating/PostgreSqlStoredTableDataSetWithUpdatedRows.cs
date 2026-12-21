@@ -1,11 +1,10 @@
 using System.Collections;
-using System.Data;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
 using System.Text;
-using Pure.Primitives.Abstractions.String;
-using Pure.RelationalSchema.Abstractions.Column;
+using Pure.Primitives.Abstractions.Bool;
+using Pure.Primitives.Bool;
 using Pure.RelationalSchema.Abstractions.Table;
 using Pure.RelationalSchema.Storage.Abstractions;
 
@@ -15,60 +14,44 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpdatedRows : IStoredTabl
 {
     private readonly IStoredTableDataSet _dataSet;
 
-    private readonly OnceExecutedStatements _rowsUpdated;
+    private readonly IEnumerable<OnceExecutedStatements> _runs;
 
     public PostgreSqlStoredTableDataSetWithUpdatedRows(
         IStoredTableDataSet dataSet,
-        IDbConnection connection,
-        IString schemaName,
-        IEnumerable<
-            IGrouping<
-                IEnumerable<KeyValuePair<IColumn, ICell>>,
-                KeyValuePair<IColumn, ICell>
-            >
-        > updates
+        IEnumerable<OnceExecutedStatements> runs
     )
     {
         _dataSet = dataSet;
-        _rowsUpdated = new OnceExecutedStatements(
-            connection,
-            updates
-                .Where(update => update.Any())
-                .Select(update => new UpdateStatement(
-                    dataSet.TableSchema,
-                    schemaName,
-                    update
-                ))
-        );
+        _runs = runs;
     }
 
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public ITable TableSchema =>
-        _rowsUpdated.Executed().BoolValue
+        Executed().BoolValue
             ? _dataSet.TableSchema
             : throw new ArgumentException("Value was not updated.");
 
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public Type ElementType =>
-        _rowsUpdated.Executed().BoolValue
+        Executed().BoolValue
             ? _dataSet.ElementType
             : throw new ArgumentException("Value was not updated.");
 
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public Expression Expression =>
-        _rowsUpdated.Executed().BoolValue
+        Executed().BoolValue
             ? _dataSet.Expression
             : throw new ArgumentException("Value was not updated.");
 
     [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public IQueryProvider Provider =>
-        _rowsUpdated.Executed().BoolValue
+        Executed().BoolValue
             ? _dataSet.Provider
             : throw new ArgumentException("Value was not updated.");
 
     public IEnumerator<IRow> GetEnumerator()
     {
-        return _rowsUpdated.Executed().BoolValue
+        return Executed().BoolValue
             ? _dataSet.GetEnumerator()
             : throw new ArgumentException("Value was not updated.");
     }
@@ -82,15 +65,33 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpdatedRows : IStoredTabl
         CancellationToken cancellationToken = default
     )
     {
-        IAsyncEnumerable<IRow> rows = (
-            await _rowsUpdated.ExecutedAsync(cancellationToken)
-        ).BoolValue
+        IAsyncEnumerable<IRow> rows = (await ExecutedAsync(cancellationToken)).BoolValue
             ? _dataSet
             : throw new ArgumentException("Value was not updated.");
         await foreach (IRow row in rows.WithCancellation(cancellationToken))
         {
             yield return row;
         }
+    }
+
+    private IBool Executed()
+    {
+        foreach (OnceExecutedStatements run in _runs)
+        {
+            _ = run.Executed();
+        }
+
+        return new True();
+    }
+
+    private async Task<IBool> ExecutedAsync(CancellationToken cancellationToken)
+    {
+        foreach (OnceExecutedStatements run in _runs)
+        {
+            _ = await run.ExecutedAsync(cancellationToken);
+        }
+
+        return new True();
     }
 
     public bool Equals(PostgreSqlStoredTableDataSetWithUpdatedRows? other)

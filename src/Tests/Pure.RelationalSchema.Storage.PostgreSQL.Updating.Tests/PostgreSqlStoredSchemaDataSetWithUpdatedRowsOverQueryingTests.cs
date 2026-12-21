@@ -119,6 +119,35 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsOverQueryingTes
         );
     }
 
+    [Fact]
+    public void InterleavedGroupingsSatisfyForeignKeyWhenTouchedInOrder()
+    {
+        IPostgreSqlStoredSchemaDataSet dataSet = Seeded();
+        IPostgreSqlStoredSchemaDataSet withUpdated = MovingOrdersToNewUser(dataSet);
+
+        foreach (IStoredTableDataSet tableDataSet in withUpdated.Values)
+        {
+            _ = tableDataSet.TableSchema;
+        }
+
+        Assert.Equal(["3", "4"], Stored(dataSet, _users, _userId));
+        Assert.Equal(["3", "3"], Stored(dataSet, _orders, _orderUser));
+    }
+
+    [Fact]
+    public void IndexerRunsOnlyGroupingsOfItsTable()
+    {
+        IPostgreSqlStoredSchemaDataSet dataSet = Seeded();
+
+        PostgresException exception = Assert.Throws<PostgresException>(() =>
+            MovingOrdersToNewUser(dataSet)[_users].TableSchema
+        );
+
+        Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, exception.SqlState);
+        Assert.Equal(["1", "3"], Stored(dataSet, _users, _userId));
+        Assert.Equal(["1", "1"], Stored(dataSet, _orders, _orderUser));
+    }
+
     public void Dispose()
     {
         _fixture?.Dispose();
@@ -150,6 +179,46 @@ public sealed record PostgreSqlStoredSchemaDataSetWithUpdatedRowsOverQueryingTes
                 x => x.Value,
                 x => new ColumnHash(x)
             )
+        );
+    }
+
+    private static IEnumerable<string> Stored(
+        IPostgreSqlStoredSchemaDataSet dataSet,
+        ITable table,
+        IColumn column
+    )
+    {
+        return dataSet[table]
+            .AsEnumerable()
+            .Select(row => row.Cells[column].Value.TextValue)
+            .Order();
+    }
+
+    /// <summary>
+    /// User 2 becomes user 3, the orders of user 1 move to user 3, and then user 1,
+    /// no longer referenced, becomes user 4: the last grouping violates the foreign
+    /// key unless the orders grouping runs before it.
+    /// </summary>
+    private PostgreSqlStoredSchemaDataSetWithUpdatedRows MovingOrdersToNewUser(
+        IPostgreSqlStoredSchemaDataSet dataSet
+    )
+    {
+        return new PostgreSqlStoredSchemaDataSetWithUpdatedRows(
+            dataSet,
+            [
+                new TableUpdates(
+                    _users,
+                    new Update([Cell(_userId, "2")], [Cell(_userId, "3")])
+                ),
+                new TableUpdates(
+                    _orders,
+                    new Update([Cell(_orderUser, "1")], [Cell(_orderUser, "3")])
+                ),
+                new TableUpdates(
+                    _users,
+                    new Update([Cell(_userId, "1")], [Cell(_userId, "4")])
+                ),
+            ]
         );
     }
 

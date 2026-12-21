@@ -43,7 +43,13 @@ A table's command runs in one implicit transaction: when any of its statements f
 
 A table's command runs at most once, whichever member of the table dataset reads it first. Asynchronous enumeration (`await foreach`, `ToArrayAsync`, …) runs it on the first `MoveNextAsync` with `DbCommand.ExecuteNonQueryAsync` and the enumeration's `CancellationToken` when the connection is a `DbConnection` (as `NpgsqlConnection` is), and synchronously otherwise; every other member runs it synchronously. A cancelled command fails like any other. A command that fails or is cancelled is not recorded as run, so the next access runs it again; outside a transaction of the caller nothing of it was applied, inside one the failure aborts that transaction.
 
-A table may be supplied in more than one grouping. Its groupings are merged: the result has one entry for the table, at the position of its first grouping, and the updates of all its groupings run in the order given (grouping by grouping, then update by update) as the table's one command. So a later grouping sees the effect of an earlier one, the later of two updates of the same row wins, and a failure in any grouping rolls back the updates of all groupings of that table.
+A table may be supplied in more than one grouping, and the groupings run in the order given:
+
+- **Adjacent groupings of one table are merged.** They become one entry of the result, and their updates run in the order given (grouping by grouping, then update by update) as one command, so a failure in any of them rolls back all of them.
+- **Groupings separated by another table stay separate.** `[Users, Orders, Users]` gives three entries with three commands, so the result can list a table more than once: `Keys`, `Values`, `Count` and enumeration have one entry per run of adjacent groupings, in the order given. Each entry runs only its own command. Touching the entries in that order, for example with `foreach` over `Values`, runs every update in the order given, so an update may rely on an earlier update of another table (a foreign key, for instance). A failure in a later command does not undo the earlier ones.
+- **The indexer knows each table once.** `this[table]`, `TryGetValue` and `ContainsKey` look a table up by `TableHash`. The table dataset they return runs every command of that table in the order given, but not the commands of other tables in between. A command runs at most once, whether it is reached through its entry or through the indexer.
+
+In every case a later grouping sees the effect of an earlier one of the same table, and the later of two updates of the same row wins.
 
 The result exposes **only the tables present in the supplied groupings**, not every table of the wrapped dataset. This matches `PostgreSqlStoredSchemaDataSetWithInsertedRows` from the Insertion package and `PostgreSqlStoredSchemaDataSetWithDeletedRows` from the Deletion package.
 
