@@ -67,6 +67,8 @@ public PostgreSqlStoredSchemaDataSetWithUpdatedRows(
 
 The constructor takes any `IPostgreSqlStoredSchemaDataSet`. The table-level decorator, `UpdateStatement` and the hashing, escaping and comparison helpers are internal. `IPostgreSqlStoredSchemaDataSet` comes from `Pure.RelationalSchema.Storage.PostgreSQL.Abstractions`; this package does not depend on Querying, Creation, Insertion or Deletion.
 
+`PostgreSqlStoredSchemaDataSetWithUpdatedRows` and the table datasets it returns have no value semantics: `Equals`, `GetHashCode` and `ToString` throw `NotSupportedException`, as in Pure.Primitives. None of them runs the `UPDATE`, and the debugger does not show the table dataset properties `TableSchema`, `ElementType`, `Expression` and `Provider`, so logging or inspecting a dataset never updates rows. Expanding a table dataset's results view in the debugger enumerates it and so does run the `UPDATE`.
+
 ## Dependencies
 
 - [`Pure.RelationalSchema.Storage.PostgreSQL.Abstractions`](https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Abstractions/tree/0.1.0-preview.0.2.1) — provides `IPostgreSqlStoredSchemaDataSet`

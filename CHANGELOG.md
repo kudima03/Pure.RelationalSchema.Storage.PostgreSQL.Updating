@@ -10,10 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - **Breaking:** updated Pure package dependencies: `Pure.Primitives` 4.1.0, `Pure.Primitives.Choices` 2.0.0, `Pure.Primitives.String.Operations` 2.0.0, `Pure.Linq.Conditions` 0.1.0-preview.1.0.0, `Pure.Collections.Generic` 0.1.0-preview.4.0.0, `Pure.RelationalSchema.HashCodes` 4.0.0, `Pure.RelationalSchema.Storage.Abstractions` 0.1.0-preview.4.3.0 and `Pure.RelationalSchema.Storage.PostgreSQL.Abstractions` 0.1.0-preview.0.2.1. `Pure.RelationalSchema.HashCodes` 4.0.0 computes different hashes, so the hash-based schema, table and column names change: tables created with the previous names are no longer found (persisted hashes must be recomputed and the objects renamed or recreated; see [Pure.RelationalSchema.Storage.PostgreSQL.Migration#31](https://github.com/kudima03/Pure.RelationalSchema.Storage.PostgreSQL.Migration/issues/31)). Looking up a table that is not among the supplied groupings throws `KeyNotFoundException` instead of `NotSupportedException`.
+- **Breaking:** `PostgreSqlStoredSchemaDataSetWithUpdatedRows.Equals` now throws `NotSupportedException`, and so do `GetHashCode` and `ToString`, as in Pure.Primitives; the same holds for the table datasets returned by its indexer, `Values` and enumeration. Before, `Equals` returned `true` for the same instance and `false` for `null`, the table datasets compared their fields, `GetHashCode` threw only through a field, and `ToString` of a table dataset ran the table's `UPDATE`. This also affects `==` and `!=` between two different instances and APIs that call `Equals` internally, such as `List<T>.Contains`.
 
 ### Fixed
 
 - A table supplied in more than one grouping no longer breaks the result (with `Pure.Collections.Generic` 0.1.0-preview.4.0.0 every member threw `ArgumentException` and no update ran). Its groupings are merged: the table appears once, at the position of its first grouping, and the updates of all its groupings run in the order given as the table's one command, so the later of two updates of the same row wins.
+- Calling `ToString` on a table dataset of the result (`dataSet[table].ToString()`, also through string interpolation or logging), or inspecting one in the debugger, no longer runs the table's `UPDATE`.
 
 ## [0.1.0-preview.0.2.1] - 2026-12-10
 

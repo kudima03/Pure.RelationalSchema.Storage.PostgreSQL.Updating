@@ -1,6 +1,9 @@
 using System.Collections;
 using System.Data;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq.Expressions;
+using System.Text;
 using Pure.Primitives.Abstractions.String;
 using Pure.RelationalSchema.Abstractions.Column;
 using Pure.RelationalSchema.Abstractions.Table;
@@ -39,21 +42,25 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpdatedRows : IStoredTabl
         );
     }
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public ITable TableSchema =>
         _rowsUpdated.Executed().BoolValue
             ? _dataSet.TableSchema
             : throw new ArgumentException("Value was not updated.");
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public Type ElementType =>
         _rowsUpdated.Executed().BoolValue
             ? _dataSet.ElementType
             : throw new ArgumentException("Value was not updated.");
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public Expression Expression =>
         _rowsUpdated.Executed().BoolValue
             ? _dataSet.Expression
             : throw new ArgumentException("Value was not updated.");
 
+    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public IQueryProvider Provider =>
         _rowsUpdated.Executed().BoolValue
             ? _dataSet.Provider
@@ -84,5 +91,31 @@ internal sealed record PostgreSqlStoredTableDataSetWithUpdatedRows : IStoredTabl
         {
             yield return row;
         }
+    }
+
+    public bool Equals(PostgreSqlStoredTableDataSetWithUpdatedRows? other)
+    {
+        throw new NotSupportedException();
+    }
+
+    public override int GetHashCode()
+    {
+        throw new NotSupportedException();
+    }
+
+    public override string ToString()
+    {
+        throw new NotSupportedException();
+    }
+
+    [SuppressMessage(
+        "CodeQuality",
+        "IDE0051",
+        Justification = "Replaces the generated PrintMembers, which reads the properties"
+            + " and so would run the UPDATE."
+    )]
+    private bool PrintMembers(StringBuilder builder)
+    {
+        throw new NotSupportedException();
     }
 }
